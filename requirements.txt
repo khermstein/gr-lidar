@@ -1,0 +1,6 @@
+numpy==2.2.6
+matplotlib==3.10.9
+PyQt6==6.11.0
+pyqtgraph==0.14.0
+PyOpenGL==3.1.10
+pyzmq==27.1.0
