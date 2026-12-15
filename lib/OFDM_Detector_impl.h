@@ -65,6 +65,10 @@ private:
     int d_num_pkts_detected=0;
     //std::vector<float> d_window;
 
+    std::chrono::microseconds d_total_time=std::chrono::microseconds::zero();
+    std::chrono::time_point<std::chrono::high_resolution_clock> d_start;
+    std::chrono::time_point<std::chrono::high_resolution_clock> d_stop;
+
     enum class State {
         STARTUP,
         UNSYNCED,

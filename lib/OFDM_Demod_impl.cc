@@ -109,8 +109,12 @@ OFDM_Demod_impl::~OFDM_Demod_impl() {
     fftwf_free(d_fft_in);
     fftwf_free(d_fft_out);
 
-    auto avg = d_total_time / d_pkt_count;
-    std::cout << "[Demod] " << avg.count() << " us over " << d_pkt_count << " pkts" << std::endl;
+    auto avg = d_total_time / std::max(1,d_pkt_count);
+    std::cout << "[Demod] Avg time: " << avg.count() << " us over " << d_pkt_count << " pkts" << std::endl;
+    std::cout << "[Demod] CSI time: " << d_csi_time.count() / std::max(1,d_pkt_count) << " us" << std::endl;
+    std::cout << "[Demod] Equalization time: " << d_eq_time.count() / std::max(1,d_pkt_count) << " us" << std::endl;
+    std::cout << "[Demod] Phase and DC correction time: " << d_ph_dc_time.count() / std::max(1,d_pkt_count) << " us" << std::endl;
+    std::cout << "[Demod] Demodulation time: " << d_demod_time.count() / std::max(1,d_pkt_count) << " us" << std::endl;
 }
 
 int OFDM_Demod_impl::calculate_output_stream_length(const gr_vector_int& ninput_items)
@@ -158,7 +162,7 @@ int OFDM_Demod_impl::work(int noutput_items,
                           gr_vector_void_star& output_items)
 {
     
-    auto start = std::chrono::high_resolution_clock::now();
+    auto total_start = std::chrono::high_resolution_clock::now();
     std::vector<unsigned char> output_bytes(1206);
     //input frame is only missing the cp of the PSS (7488 - 64 = 7424 samples)
     //Need to offset by 512 to get to the SSS (+ its cp)
@@ -170,6 +174,7 @@ int OFDM_Demod_impl::work(int noutput_items,
     //auto out2 = static_cast<output_type*>(output_items[1]);
     //std::vector<gr_complex> rx_signal{ in, in + ninput_items[0] };
     int input_offset = d_fft_len + d_cp_len - 32; //skip the remaining PSS and the cp of the SSS, subtract a few samples to avoid going past cp
+    auto start = std::chrono::high_resolution_clock::now();
     std::memcpy(d_fft_in, &in[input_offset], d_fft_len*sizeof(gr_complex));
     //std::memcpy(d_fft_in, &corrected_in[input_offset], d_fft_len*sizeof(gr_complex));
     input_offset += (d_fft_len+d_cp_len); // advance to next packet
@@ -185,6 +190,8 @@ int OFDM_Demod_impl::work(int noutput_items,
         d_CSI.segment(std::get<0>(run), std::get<1>(run)) = rx_slice.cwiseQuotient(tx_slice);
         //offset += std::get<1>(run);
     }
+    auto stop = std::chrono::high_resolution_clock::now();
+    d_csi_time += std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
 
     int o=0;
     int o2=0;
@@ -192,6 +199,7 @@ int OFDM_Demod_impl::work(int noutput_items,
     int symbol_counter=0;
     unsigned char curr_byte = 0;
     for(int k=0; k<d_num_data_pkts; k++){
+        start = std::chrono::high_resolution_clock::now();
         std::memcpy(d_fft_in, &in[input_offset], d_fft_len*sizeof(gr_complex));
         //std::memcpy(d_fft_in, &corrected_in[input_offset], d_fft_len*sizeof(gr_complex));
         input_offset += (d_fft_len+d_cp_len);
@@ -207,9 +215,12 @@ int OFDM_Demod_impl::work(int noutput_items,
             test.segment(std::get<0>(run), std::get<1>(run)) = rx_slice.cwiseQuotient(csi_slice);
             offset += std::get<1>(run);
         }
+        stop = std::chrono::high_resolution_clock::now();
+        d_eq_time += std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
 
         //Phase and DC Correction
         //TODO - Optimize with volk and eigen
+        start = std::chrono::high_resolution_clock::now();
         float mean_phase=0;
         gr_complex mean_vector=gr_complex(0,0);
         for(int i = 0; i < d_num_pilot_carriers; i++){
@@ -223,8 +234,11 @@ int OFDM_Demod_impl::work(int noutput_items,
             mean_vector += test[carrier_idx] * phase_corrector;
         }
         mean_vector /= d_num_pilot_carriers;
+        stop = std::chrono::high_resolution_clock::now();
+        d_ph_dc_time += std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
 
         //write symbols out for debug - symbol demod
+        start = std::chrono::high_resolution_clock::now();
         for(int i = 0; i < d_num_data_carriers; i++){
             int carrier_idx = (d_data_carriers[i] >= 0) ? d_data_carriers[i] : d_data_carriers[i] + d_fft_len;
             gr_complex symbol = (test[carrier_idx] * phase_corrector) - mean_vector;
@@ -248,6 +262,8 @@ int OFDM_Demod_impl::work(int noutput_items,
             symbol_counter++;
             out2[o2++] = symbol;
         }
+        stop = std::chrono::high_resolution_clock::now();
+        d_demod_time += std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
         // for(int i = 0; i < d_num_pilot_carriers; i++){
         //     int carrier_idx = (d_pilot_carriers[i] >= 0) ? d_pilot_carriers[i] : d_pilot_carriers[i] + d_fft_len;
         //     out2[o2++] = test[carrier_idx];
@@ -262,8 +278,8 @@ int OFDM_Demod_impl::work(int noutput_items,
     //     }
     // }
     d_pkt_count++;
-    auto stop = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
+    stop = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - total_start);
     d_total_time += duration;
     //std::memcpy(&out[offset], test.data() + offset, std::get<1>(run)*sizeof(gr_complex));
     //std::vector<gr_complex> output_vec(d_CSI.data(), d_CSI.data() + d_CSI.size());

@@ -13,16 +13,16 @@ namespace lidarModule {
 
 using input_type = char;
 using output_type = float;
-Velo_to_XYZ::sptr Velo_to_XYZ::make(int rpm, bool single, const std::string& len_tag_key)
+Velo_to_XYZ::sptr Velo_to_XYZ::make(int rpm, bool single, const std::string& len_tag_key, const std::string& log_filename)
 {
-    return gnuradio::make_block_sptr<Velo_to_XYZ_impl>(rpm,single,len_tag_key);
+    return gnuradio::make_block_sptr<Velo_to_XYZ_impl>(rpm,single,len_tag_key,log_filename);
 }
 
 
 /*
  * The private constructor
  */
-Velo_to_XYZ_impl::Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_tag_key)
+Velo_to_XYZ_impl::Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_tag_key, const std::string& log_filename)
     : gr::tagged_stream_block(
           "Velo_to_XYZ",
           gr::io_signature::make(
@@ -32,7 +32,8 @@ Velo_to_XYZ_impl::Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_
           len_tag_key),
           d_rpm(rpm),
           d_single(single),
-          d_len_tag_key(len_tag_key)
+          d_len_tag_key(len_tag_key),
+          d_log_filename(log_filename)
 {
     
     for(int i=0; i<32; i++){
@@ -44,18 +45,31 @@ Velo_to_XYZ_impl::Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_
     //d_azimuth_res_rad = deg_to_rad(d_azimuth_res_deg);
     //d_laser_pair_drift_deg = azimuth_res_deg * d_laser_pair_time;
     //std::cout << d_laser_pair_drift_deg << std::endl;
-    d_points.reserve(d_points_per_packet);
     d_float_points.reserve(d_points_per_packet*4);
 
-    d_logfile = std::fopen("/home/wimnet/repos/lidar_data_link/velo_xyz.log", "w");
-    fprintf(d_logfile, "Intensity, Laser index, Azi, Range, Elevation, x,y,z\n");
+    if(d_log_filename.empty()){
+        std::cout << "[V2XYZ] No log file specified, logging disabled." << std::endl;
+        return;
+    }
+
+    d_logfile.open(d_log_filename);
+    if(d_logfile.is_open()){
+        d_logging_enabled = true;
+        std::cout << "[V2XYZ] Opened log file: " << d_log_filename << ". Logging enabled." << std::endl;
+        d_logfile << "Intensity, Laser index, Azi, Range, Elevation, x,y,z\n" << std::endl;
+    } else{
+        std::cout << "[V2XYZ] Failed to open log file: " << d_log_filename << ". Logging disabled." << std::endl;
+    }
 }
 
 /*
  * Our virtual destructor.
  */
 Velo_to_XYZ_impl::~Velo_to_XYZ_impl() {
-    fclose(d_logfile);
+    d_logfile.close();
+    auto avg = d_total_time / std::max(1, d_pkt_count);
+    std::cout << "[V2XYZ] Avg time: " << avg.count() << " us over " << d_pkt_count << " packets." << std::endl;
+    std::cout <<"[V2XYS] Block errors: " << d_flag_errors <<std::endl;
 }
 
 int Velo_to_XYZ_impl::calculate_output_stream_length(const gr_vector_int& ninput_items)
@@ -86,7 +100,8 @@ int Velo_to_XYZ_impl::process_block(const uint8_t* data_bytes, std::vector<float
     int curr_offset=0;
     double x,y,z;
     if(!check_flag(&data_bytes[curr_offset])){
-        std::cout << "UHOH" << std::endl;
+        std::cout << "Flag error" << std::endl;
+        d_flag_errors++;
         return 0;
     }
     curr_offset+=2;
@@ -133,13 +148,13 @@ int Velo_to_XYZ_impl::process_block(const uint8_t* data_bytes, std::vector<float
         points[4*num_points+block_offset] = static_cast<float>(x);
         points[4*num_points+block_offset+1] = static_cast<float>(y);
         points[4*num_points+block_offset+2] = static_cast<float>(z);
-        points[4*num_points+block_offset+3] = static_cast<float>(data_bytes[curr_offset]);
+        points[4*num_points+block_offset+3] = static_cast<float>(data_bytes[curr_offset]) / 255.0;
 
 
         //d_logfile << data_bytes[curr_offset] << "," << i << ","  << curr_azimuth_rad+d_azimuth_offsets_rad[i] << "," << curr_range_m << ","
         //<< d_elevation_angles_rad[i] << "," << x << "," << y << "," << z << std::endl;
-        std::fprintf(d_logfile, "%3.2f, %3d, %2d, %0.2f, %0.3f, %0.3f, %0.6f, %0.6f, %0.6f\n", 
-        d_curr_dps / 360.0 * 60.0, data_bytes[curr_offset], i, curr_azimuth_deg+ ((i/2) * d_laser_pair_drift_deg), curr_range_m,ELEVATION_ANGLES_DEG[i], x, y, z);
+        //std::fprintf(d_logfile, "%3.2f, %3d, %2d, %0.2f, %0.3f, %0.3f, %0.6f, %0.6f, %0.6f\n", 
+        //d_curr_dps / 360.0 * 60.0, data_bytes[curr_offset], i, curr_azimuth_deg+ ((i/2) * d_laser_pair_drift_deg), curr_range_m,ELEVATION_ANGLES_DEG[i], x, y, z);
 
         num_points+=1;
         curr_offset += 1;
@@ -155,7 +170,8 @@ int Velo_to_XYZ_impl::work(int noutput_items,
 {
     auto in = static_cast<const input_type*>(input_items[0]);
     auto out = static_cast<output_type*>(output_items[0]);
-
+    auto start = std::chrono::high_resolution_clock::now();
+    d_pkt_count+=1;
     //extract xyz
     int check=0;
     for(int block=0; block < 12; block++){
@@ -167,14 +183,9 @@ int Velo_to_XYZ_impl::work(int noutput_items,
         std::cout << "Wrong number of points: " << check << std::endl;
     }
 
-    // if(!d_printed_frame){
-    //     d_printed_frame=true;
-    //     for(int i=0; i<12*32; i++){
-    //         std::cout << d_points[i].x << "," << d_points[i].y << "," << d_points[i].z << std::endl;  
-    //     }
-    // }
     std::memcpy(out, d_float_points.data(), check*sizeof(float)*4);
-
+    auto stop = std::chrono::high_resolution_clock::now();
+    d_total_time += std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
     //consume_each(1206);
     // Tell runtime system how many output items we produced.
     return check;

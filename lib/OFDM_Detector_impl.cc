@@ -51,7 +51,7 @@ OFDM_Detector_impl::OFDM_Detector_impl(int frame_length, int N, int cplen, float
  * Our virtual destructor.
  */
 OFDM_Detector_impl::~OFDM_Detector_impl() {
-    std::cout << "[SC RX] Detected " << d_num_pkts_detected << " pkts" << std::endl;
+    std::cout << "[SC RX] Avg time:  " << d_total_time.count() / std::max(1, d_num_pkts_detected) << " us over " << d_num_pkts_detected << " packets" << std::endl;
 }
 
 void OFDM_Detector_impl::forecast(int noutput_items, gr_vector_int& ninput_items_required)
@@ -122,6 +122,8 @@ int OFDM_Detector_impl::general_work(int noutput_items,
             update_cfo_corrector();
             d_num_iq_written++;
             if(d_num_iq_written==(d_frame_length-d_cp_len)){
+                d_stop = std::chrono::high_resolution_clock::now();
+                d_total_time += std::chrono::duration_cast<std::chrono::microseconds>(d_stop - d_start);
                 d_can_detect=true;
                 d_write_iq_out= false;
                 d_num_iq_written = 0;
@@ -214,6 +216,7 @@ int OFDM_Detector_impl::general_work(int noutput_items,
                         d_phase_offset = std::arg(d_p);
                         d_first_out_sample = rx_signal[i];
                     } else { // Here the peak has been found
+                        d_start = std::chrono::high_resolution_clock::now();
                         //add_item_tag(0, nitems_written(0) + outidx, pmt::mp("Peak"), pmt::from_float(d_curr_peak));
                         d_can_detect=false;
                         d_num_pkts_detected++;
@@ -252,6 +255,8 @@ int OFDM_Detector_impl::general_work(int noutput_items,
                 update_cfo_corrector();
                 d_num_iq_written++;
                 if(d_num_iq_written==(d_frame_length-d_cp_len)){
+                    d_stop = std::chrono::high_resolution_clock::now();
+                    d_total_time += std::chrono::duration_cast<std::chrono::microseconds>(d_stop - d_start);
                     d_can_detect=true;
                     d_write_iq_out= false;
                     d_num_iq_written = 0;
@@ -273,7 +278,6 @@ int OFDM_Detector_impl::general_work(int noutput_items,
     produce(1, outidx2);
     produce(2, outidx3);
     produce(3, outidx4);
-    
     return 0;
     //return outidx;
 }

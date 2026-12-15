@@ -47,6 +47,11 @@ private:
     std::vector<gr::tag_t> d_tags;
 
     std::chrono::microseconds d_total_time=std::chrono::microseconds::zero();
+    std::chrono::microseconds d_csi_time=std::chrono::microseconds::zero();
+    std::chrono::microseconds d_eq_time=std::chrono::microseconds::zero();
+    std::chrono::microseconds d_ph_dc_time=std::chrono::microseconds::zero();
+    std::chrono::microseconds d_demod_time=std::chrono::microseconds::zero();
+
     int d_pkt_count=0;
 
     //For taking the fft

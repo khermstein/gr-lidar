@@ -33,6 +33,7 @@ To also run the real time visualization scripts you will need
 
 * OpenGL
 * PyQT
+* matplotlib
 
 To run the object detection (which is still be standardized for other users) you will need
 
@@ -41,8 +42,23 @@ To run the object detection (which is still be standardized for other users) you
 
 ### Instructions
 
-#### Building
+#### Building the OOT Module
 
 1. Clone the repo `git clone` [https://github.com/khermstein/gr-lidar](https://github.com/khermstein/gr-lidar)
 2. Navigate to the repo root `cd gr-lidar`
 2. Build the module `mkdir build; cd build; cmake ..; make -j<jobs>; sudo make install; sudo ldconfig;`
+
+#### Visualizing
+
+Visualization is performed in a separate Python application due to the existing multi-threaded design of GNU Radio and for more seamless integration with GPU processing for object detection. We will work towards integrating this all within the OOT module in the future. 
+
+1. Create your virtual environment: `python -m venv .venv`
+1. Activate the venv: `source ./bin/active`
+1. Install the Prerequisites: `pip install -r ../requirements.txt`
+1. Execute the Python visualizer: `python zmq_live.py`
+
+#### Object Detection (WiP)
+
+Object detection can be performed with any open source model. We provide a ctypes Python API to invoke a C++ based object detection pipeline. Currently we implement [PointPillars](https://doi.org/10.48550/arXiv.1812.05784), through a fork of the [CUDA-PointPillars](https://github.com/NVIDIA-AI-IOT/CUDA-PointPillars/tree/092affc36c72d7b8f7530685d4c0f538d987a94b) repo, provided through NVIDIA AI IOT. We modify the code to run real-time by exposing the C++ and CUDA implementation through a Python API. This allows it to seamlessly integrate with the visualizer by passing the address of the point cloud data. 
+
+We are actively working to improve this and to extend this to other models, such as [CenterPoint](https://github.com/tianweiy/CenterPoint).
