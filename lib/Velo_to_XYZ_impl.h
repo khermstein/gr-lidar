@@ -39,19 +39,25 @@ private:
     double d_curr_dps; //rotation per second
     const uint8_t FLAG[2] = {0xFF, 0xEE};
 
+    int d_flag_errors=0;
+
     //12 blocks * 32 lasers (points) per firing
     int d_points_per_packet = 12 * 32;
 
     int d_rpm;
     bool d_single;
     const std::string& d_len_tag_key;
+    const std::string& d_log_filename;
 
+    bool d_logging_enabled = false;
     bool d_printed_frame=false;
 
     std::vector<PointXYZ> d_points;
     std::vector<float> d_float_points;
 
-    FILE* d_logfile;
+    std::ofstream d_logfile;
+    std::chrono::microseconds d_total_time=std::chrono::microseconds::zero();
+    int d_pkt_count=0;
 
 protected:
     int calculate_output_stream_length(const gr_vector_int& ninput_items);
@@ -62,7 +68,7 @@ protected:
 
 public:
 
-    Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_tag_key);
+    Velo_to_XYZ_impl(int rpm, bool single, const std::string& len_tag_key, const std::string& log_filename);
     ~Velo_to_XYZ_impl();
 
     // Where all the action really happens

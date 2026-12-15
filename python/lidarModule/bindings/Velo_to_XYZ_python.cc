@@ -14,7 +14,7 @@
 /* BINDTOOL_GEN_AUTOMATIC(1)                                                       */
 /* BINDTOOL_USE_PYGCCXML(0)                                                        */
 /* BINDTOOL_HEADER_FILE(Velo_to_XYZ.h)                                        */
-/* BINDTOOL_HEADER_FILE_HASH(8bb3593a2e84c9586b126d878451bd84)                     */
+/* BINDTOOL_HEADER_FILE_HASH(1b159cf3905e5f7f0212529934c5b80f)                     */
 /***********************************************************************************/
 
 #include <pybind11/complex.h>
@@ -43,6 +43,7 @@ void bind_Velo_to_XYZ(py::module& m)
              py::arg("rpm"),
              py::arg("single"),
              py::arg("len_tag_key"),
+             py::arg("log_filename"),
              D(Velo_to_XYZ, make))
 
 

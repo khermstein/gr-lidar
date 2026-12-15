@@ -32,7 +32,7 @@ public:
      * class. lidarModule::Velo_to_XYZ::make is the public interface for
      * creating new instances.
      */
-    static sptr make(int rpm, bool single, const std::string& len_tag_key);
+    static sptr make(int rpm, bool single, const std::string& len_tag_key, const std::string& log_filename);
 };
 
 } // namespace lidarModule

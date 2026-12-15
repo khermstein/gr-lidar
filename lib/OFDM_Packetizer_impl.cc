@@ -130,7 +130,7 @@ OFDM_Packetizer_impl::~OFDM_Packetizer_impl() {
     fftwf_free(d_ifft_out);
     //avg time to write packet
     auto avg = d_total_time / d_pkt_count;
-    std::cout << "[TX] Avg time: " << avg.count() << "  over " << d_pkt_count << " packets." << std::endl;
+    std::cout << "[TX] Avg time: " << avg.count() << " us over " << d_pkt_count << " packets." << std::endl;
 }
 
 int OFDM_Packetizer_impl::calculate_output_stream_length(const gr_vector_int& ninput_items)

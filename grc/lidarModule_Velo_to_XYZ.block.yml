@@ -4,7 +4,7 @@ category: '[lidarModule]'
 
 templates:
   imports: from gnuradio import lidarModule
-  make: lidarModule.Velo_to_XYZ(${rpm}, ${single}, ${len_tag_key})
+  make: lidarModule.Velo_to_XYZ(${rpm}, ${single}, ${len_tag_key}, ${log_filename})
 
 #  Make one 'parameters' list entry for every parameter you want settable from the GUI.
 #     Keys include:
@@ -25,6 +25,10 @@ parameters:
 - id: len_tag_key
   label: Length Tag Key
   dtype: string
+- id: log_filename
+  label: Log File
+  dtype: file_save
+  default: '""'
 
 #  Make one 'inputs' list entry per input and one 'outputs' list entry per output.
 #  Keys include:
