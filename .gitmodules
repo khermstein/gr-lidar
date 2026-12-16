@@ -1,0 +1,4 @@
+[submodule "perception/RT_Lidar_AI_Solution"]
+	path = perception/RT_Lidar_AI_Solution
+	url = https://github.com/khermstein/RT_Lidar_AI_Solution.git
+	branch = master
